@@ -25,6 +25,8 @@ dependencies = [
     "agent-client-protocol==1.0.0",
     # pyspark, preinstalled on Molab, does not support pandas 3 yet
     "pandas<3",
+    # trl 1.7.0 (pinned in uv.toml) supports vLLM 0.14.0 to 0.23.0; newer vLLM also needs torch 2.13.
+    "vllm==0.23.0 ; sys_platform == 'linux'",
 ]
 
 [project.optional-dependencies]
