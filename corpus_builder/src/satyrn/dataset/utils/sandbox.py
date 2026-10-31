@@ -2,6 +2,7 @@
 
 import logging
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from satyrn.dataset.utils.container import (
@@ -10,6 +11,7 @@ from satyrn.dataset.utils.container import (
     build_docker_image,
     docker_available,
     gvisor_available,
+    remove_leftover_containers,
 )
 
 logger = logging.getLogger(__name__)
@@ -39,6 +41,15 @@ def build_sandbox_image(python_version: str) -> str:
     return build_docker_image(f"{SANDBOX_LABEL_NAME}:{python_version}", SANDBOX_DOCKERFILE, python_version)
 
 
+@dataclass
+class RunResult:
+    """The outcome of running code in a sandbox. exit_code is None if the run timed out."""
+
+    output: str
+    exit_code: int | None
+    timed_out: bool
+
+
 class Sandbox:
     """A Docker container that runs Python code under a fixed Python version."""
 
@@ -54,6 +65,10 @@ class Sandbox:
 
     def run(self, code: str) -> str:
         """Run code in the container. Return its combined output."""
+        return self.execute(code).output
+
+    def execute(self, code: str) -> RunResult:
+        """Run code in the container. Return its combined output and how it ended."""
         container = DockerContainer(
             self.image,
             workdir="/tmp",
@@ -71,5 +86,5 @@ class Sandbox:
         try:
             result = container.run(["python3", "-u", "-c", code], timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            return f"[did not terminate within {TIMEOUT_SECONDS} seconds]"
-        return truncate(result.stdout)
+            return RunResult(f"[did not terminate within {TIMEOUT_SECONDS} seconds]", exit_code=None, timed_out=True)
+        return RunResult(truncate(result.stdout), exit_code=result.returncode, timed_out=False)

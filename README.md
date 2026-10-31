@@ -16,6 +16,14 @@ Models go through three training stages, building on one another:
 2. **SFT** (Supervised Fine-Tuning) - train on prompt/response pairs.
 3. **RL** (Reinforcement Learning) - train on a reward signal.
 
+## Repository layout
+
+- `corpus_builder/` - dataset generation (`satyrn-dataset` CLI)
+- `trainer/unsloth/` - model fine-tuning (`satyrn-unsloth` CLI)
+- `serving/vllm/` - vLLM environment for serving seed models
+- `spikes/` - experiments which are not part of the main pipeline
+- `datasets/`, `results/` - generated artifacts
+
 ## Quickstart
 
 ### Install
