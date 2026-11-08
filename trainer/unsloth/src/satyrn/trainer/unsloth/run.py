@@ -29,6 +29,7 @@ from satyrn.trainer.unsloth.config import (
     validate_config,
 )
 from satyrn.trainer.unsloth.dataset_packing import pack_documents
+from satyrn.trainer.unsloth.epoch_callback import make_epoch_end_callback
 from satyrn.trainer.unsloth.eval.inspect_runner import log_eval_metrics, run_eval_suite
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
 from satyrn.trainer.unsloth.hub import upload_to_hub
@@ -258,13 +259,25 @@ def log_code_version() -> None:
 
 
 def evaluate_model(
-    stage_name: StageName, model: Module, tokenizer: PreTrainedTokenizerBase, config: ExperimentConfig
+    stage_name: StageName,
+    model: Module,
+    tokenizer: PreTrainedTokenizerBase,
+    config: ExperimentConfig,
+    step: int | None = None,
+    tag: str | None = None,
 ) -> None:
-    """Run every eval against the model as it stands after stage_name."""
+    """Run every eval against the model as it stands after stage_name.
+
+    Mid-stage evals pass `step` (the MLflow step for the metrics) and `tag` (e.g. "epoch1", to keep QA trace
+    sessions apart); post-stage evals leave both unset.
+    """
     with rescale_adapter_scale(model, config.model.peft.adapter_scale):
-        run_eval_qa(stage_name, model, tokenizer)
-        logs = run_eval_suite(model, tokenizer, {"stage": stage_name}, get_output_dir() / "evals")
-    log_eval_metrics(logs, step=get_args(StageName).index(stage_name))
+        run_eval_qa(stage_name, model, tokenizer, tag=tag)
+        metadata: dict[str, Any] = {"stage": stage_name}
+        if tag is not None:
+            metadata["tag"] = tag
+        logs = run_eval_suite(model, tokenizer, metadata, get_output_dir() / "evals")
+    log_eval_metrics(logs, step=step if step is not None else get_args(StageName).index(stage_name))
 
 
 def load_adapter_weights(model: Module, checkpoint_dir: str) -> None:
@@ -514,13 +527,27 @@ def main(cfg: DictConfig) -> None:
                         eval_dataset=eval_dataset,
                         args=sdft_args,
                     )
+                    if config.sdft.eval_each_epoch or config.sdft.save_each_epoch:
+                        sdft_train.add_callback(
+                            make_epoch_end_callback(
+                                "sdft",
+                                model,
+                                tokenizer,
+                                evaluate=(
+                                    functools.partial(evaluate_model, "sdft", model, tokenizer, config)
+                                    if config.sdft.eval_each_epoch
+                                    else None
+                                ),
+                                save_dir=output_dir / "checkpoints" if config.sdft.save_each_epoch else None,
+                            )
+                        )
 
                     with mlflow.start_run(run_name="sdft", nested=True):
                         log_dataset_params(config.datasets.sdft, sdft_train)
                         sdft_train.train()
 
                     logger.info("Model evaluation after Self-distillation Fine-Tuning (SDFT)")
-                    evaluate_model("sdft", model, tokenizer)
+                    evaluate_model("sdft", model, tokenizer, config)
 
                 if config.datasets.rl is not None:
                     logger.info("Starting Reinforcement Learning (RL) stage")
