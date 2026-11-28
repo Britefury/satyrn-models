@@ -167,9 +167,7 @@ def render_sdft_conversations_into_text_field(
             "prompt": row["prompt"],
             "privileged_context": template.render(
                 trace=row["trace"] if enable_thinking else None,
-                code=row["code"],
                 answer=row["completion"][0].get("content", ""),
-                expected_output=row["expected_output"],
             ),
         }
 

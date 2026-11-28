@@ -189,15 +189,12 @@ class SdftStageConfig(BaseModel):
     # Privileged context
     # Jinja2 template rendering the teacher's privileged context, including the instruction that
     # the demonstration should be re-written in the model's own words. Available variables:
-    # trace, code, answer, expected_output. `trace` is None unless thinking is enabled. Compiled
-    # once per dataset.
+    # trace, answer. `trace` is None unless thinking is enabled. Compiled once per dataset.
     privileged_context_template: str = (
         "The reasoning trace and answer below are a demonstration for this task. "
         "They should be re-written in your own words rather than copied verbatim.\n\n"
         "{% if trace %}Reasoning trace:\n{{ trace }}\n\n{% endif %}"
-        "Code:\n{{ code }}\n\n"
-        "Answer:\n{{ answer }}\n\n"
-        "Expected output:\n{{ expected_output }}"
+        "Answer:\n{{ answer }}"
     )
 
     # Teacher-conditioned generation
