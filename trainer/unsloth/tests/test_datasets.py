@@ -6,7 +6,11 @@ from datasets import Dataset
 from transformers import AutoTokenizer
 
 from satyrn.trainer.unsloth.dataset_packing import pack_documents
-from satyrn.trainer.unsloth.run import load_dataset, render_conversations_into_text_field
+from satyrn.trainer.unsloth.run import (
+    load_dataset,
+    render_conversations_into_text_field,
+    render_sdft_conversations_into_text_field,
+)
 
 
 def test_reads_one_or_many_files(tmp_path: Path) -> None:
@@ -89,3 +93,85 @@ def test_render_keeps_inline_reasoning_only_when_thinking() -> None:
 
     render_conversations_into_text_field([row], tokenizer, enable_thinking=False)
     assert tokenizer.messages == [{"role": "assistant", "content": "Answer"}]
+
+
+class ThinkingRecognizerTokenizer:
+    """Renders an assistant turn's reasoning in fake native thinking tokens, recording its calls."""
+
+    def __init__(self) -> None:
+        self.thinking_calls: list[list[dict]] = []
+
+    def apply_chat_template(self, messages: list[dict], tools: list[dict] | None, tokenize: bool) -> str:
+        assert tools is None and tokenize is False and messages[0]["role"] == "assistant"
+        self.thinking_calls.append(messages)
+        return f"assistant\\nthink\\n{messages[0]['reasoning_content']}\\nthink\\n"
+
+
+def sdft_row() -> dict:
+    return {
+        "prompt": [{"role": "user", "content": "Prompt"}],
+        "completion": [{"role": "assistant", "content": "Answer"}],
+        "trace": "Trace",
+    }
+
+
+def sdft_template() -> str:
+    return "{% if trace %}trace={{ trace }}\\n{% endif %}answer={{ answer }}"
+
+
+def test_sdft_render_passes_the_trace_as_native_thinking() -> None:
+    tokenizer = ThinkingRecognizerTokenizer()
+
+    dataset = render_sdft_conversations_into_text_field(
+        Dataset.from_list([sdft_row()]),
+        tokenizer,
+        enable_thinking=True,
+        privileged_context_template=sdft_template(),
+        trace_as_model_thinking=True,
+    )
+
+    assert tokenizer.thinking_calls == [[{"role": "assistant", "reasoning_content": "Trace"}]]
+    assert dataset["prompt"][0] == sdft_row()["prompt"]
+    assert dataset["privileged_context"][0] == (
+        "trace=assistant\\nthink\\nTrace\\nthink\\n\\nanswer=Answer"
+    )
+    assert dataset.column_names == ["prompt", "privileged_context"]
+
+
+def test_sdft_render_passes_raw_trace_by_default() -> None:
+    """Without `trace_as_model_thinking`, the trace reaches the template as raw prose."""
+    tokenizer = ThinkingRecognizerTokenizer()
+
+    dataset = render_sdft_conversations_into_text_field(
+        Dataset.from_list([sdft_row()]),
+        tokenizer,
+        enable_thinking=True,
+        privileged_context_template=sdft_template(),
+    )
+
+    assert tokenizer.thinking_calls == []
+    assert dataset["privileged_context"][0] == "trace=Trace\\nanswer=Answer"
+
+
+def test_sdft_render_without_trace_leaves_placeholders_empty() -> None:
+    row = sdft_row()
+    del row["trace"]
+    tokenizer = ThinkingRecognizerTokenizer()
+
+    dataset = render_sdft_conversations_into_text_field(
+        Dataset.from_list([row]), tokenizer, enable_thinking=True, privileged_context_template=sdft_template()
+    )
+
+    assert tokenizer.thinking_calls == []
+    assert dataset["privileged_context"][0] == "answer=Answer"
+
+
+def test_sdft_render_ignores_the_trace_when_thinking_is_off() -> None:
+    tokenizer = ThinkingRecognizerTokenizer()
+
+    dataset = render_sdft_conversations_into_text_field(
+        Dataset.from_list([sdft_row()]), tokenizer, enable_thinking=False, privileged_context_template=sdft_template()
+    )
+
+    assert tokenizer.thinking_calls == []
+    assert dataset["privileged_context"][0] == "answer=Answer"

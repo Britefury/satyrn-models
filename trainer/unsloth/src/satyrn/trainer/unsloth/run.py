@@ -136,8 +136,25 @@ def render_conversations_into_text_field(
     return Dataset.from_list([{"text": render(row)} for row in rows])
 
 
+def render_model_thinking_block(tokenizer: PreTrainedTokenizerBase, trace: str) -> str:
+    """
+    Render a trace in the model's own thinking syntax.
+
+    Hands the trace to the chat template as an assistant turn's `reasoning_content`, so the result
+    carries the model's native thinking delimiters (e.g. Qwen3's `think...think` block) exactly as
+    the model emits its own thinking stream, instead of passing raw trace prose into the prompt.
+    """
+    return tokenizer.apply_chat_template(
+        [{"role": "assistant", "reasoning_content": trace}], tools=None, tokenize=False
+    )
+
+
 def render_sdft_conversations_into_text_field(
-    dataset: Dataset, enable_thinking: bool, privileged_context_template: str
+    dataset: Dataset,
+    tokenizer: PreTrainedTokenizerBase,
+    enable_thinking: bool,
+    privileged_context_template: str,
+    trace_as_model_thinking: bool = False,
 ) -> Dataset:
     """
     Reshape each row into `{"prompt": <messages>, "privileged_context": <text>}` for SDFTTrainer.
@@ -146,7 +163,10 @@ def render_sdft_conversations_into_text_field(
     `add_generation_prompt=True` and its configured `chat_template_kwargs`, and the teacher
     context builder needs the message list to extract the last user turn. The privileged context is
     a plain string because the trainer's stringifier only reads message `content`, dropping any
-    separate reasoning field; it is rendered from a Jinja2 template compiled once here."""
+    separate reasoning field; it is rendered from a Jinja2 template compiled once here. A trace
+    reaches the template as raw prose unless `trace_as_model_thinking` is set, in which case
+    `render_model_thinking_block` pre-renders it in the model's native thinking syntax.
+    """
     template = Environment(keep_trailing_newline=True).from_string(privileged_context_template)
 
     def render(row: dict[str, Any]) -> dict[str, Any]:
@@ -163,10 +183,16 @@ def render_sdft_conversations_into_text_field(
             "expected_output": code_block["expected_output"],
         }`
         """
+        trace = None
+        if enable_thinking and "trace" in row:
+            trace = row["trace"]
+            if trace_as_model_thinking:
+                trace = render_model_thinking_block(tokenizer, trace)
+
         return {
             "prompt": row["prompt"],
             "privileged_context": template.render(
-                trace=row["trace"] if enable_thinking else None,
+                trace=trace,
                 answer=row["completion"][0].get("content", ""),
             ),
         }
@@ -414,8 +440,10 @@ def main(cfg: DictConfig) -> None:
                     dataset = load_dataset(config.datasets.sdft)
                     dataset = render_sdft_conversations_into_text_field(
                         dataset,
+                        tokenizer,
                         config.model.enable_thinking,
                         config.sdft.privileged_context_template,
+                        config.sdft.trace_as_model_thinking,
                     )
                     if config.sdft.eval_steps is None:
                         # Periodic eval is off, so nothing is held out.

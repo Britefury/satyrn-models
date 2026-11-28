@@ -187,13 +187,22 @@ class SdftStageConfig(BaseModel):
     teacher_sync_steps: int = 1
 
     # Privileged context
+    # Whether the trace reaches the privileged context pre-rendered in the model's native thinking syntax
+    # (e.g. Qwen3's `think...think` block) via the tokenizer's chat template, instead of as raw trace prose.
+    trace_as_model_thinking: bool = False
     # Jinja2 template rendering the teacher's privileged context, including the instruction that
     # the demonstration should be re-written in the model's own words. Available variables:
-    # trace, answer. `trace` is None unless thinking is enabled. Compiled once per dataset.
+    # trace, answer. `trace` is None unless thinking is enabled; when `trace_as_model_thinking` is set,
+    # a present trace reaches the template pre-rendered in the model's native thinking syntax. Compiled
+    # once per dataset.
     privileged_context_template: str = (
-        "The reasoning trace and answer below are a demonstration for this task. "
-        "They should be re-written in your own words rather than copied verbatim.\n\n"
-        "{% if trace %}Reasoning trace:\n{{ trace }}\n\n{% endif %}"
+        "{% if trace %}"
+        "Below is an example thinking process and response to the question above.\n"
+        "Thinking process:\n{{ trace }}\n"
+        "\n"
+        "{% else %}"
+        "Below is an example response to the question above.\n"
+        "{% endif %}"
         "Answer:\n{{ answer }}"
     )
 
