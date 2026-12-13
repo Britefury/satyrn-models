@@ -132,9 +132,7 @@ def test_sdft_render_passes_the_trace_as_native_thinking() -> None:
 
     assert tokenizer.thinking_calls == [[{"role": "assistant", "reasoning_content": "Trace"}]]
     assert dataset["prompt"][0] == sdft_row()["prompt"]
-    assert dataset["privileged_context"][0] == (
-        "trace=assistant\\nthink\\nTrace\\nthink\\n\\nanswer=Answer"
-    )
+    assert dataset["privileged_context"][0] == ("trace=assistant\\nthink\\nTrace\\nthink\\n\\nanswer=Answer")
     assert dataset.column_names == ["prompt", "privileged_context"]
 
 

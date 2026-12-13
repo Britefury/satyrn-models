@@ -15,9 +15,9 @@ import mlflow
 from datasets import Dataset
 from git import Repo
 from hydra.core.hydra_config import HydraConfig
+from jinja2 import Environment
 from mlflow.utils.git_utils import get_git_branch, get_git_commit
 from mlflow.utils.mlflow_tags import MLFLOW_GIT_BRANCH, MLFLOW_GIT_COMMIT, MLFLOW_GIT_DIRTY
-from jinja2 import Environment
 from omegaconf import DictConfig
 
 from satyrn.trainer.unsloth.config import (
@@ -51,7 +51,17 @@ CONFIG_DIR = str(Path(__file__).resolve().parents[4] / "configs")
 
 def unsloth_init() -> None:
     """Initialize unsloth and patch the training libraries."""
-    global FastModel, FastVisionModel, GRPOConfig, GRPOTrainer, SFTConfig, SFTTrainer, SDFTConfig, SDFTTrainer, torch, train_on_responses_only
+    global \
+        FastModel, \
+        FastVisionModel, \
+        GRPOConfig, \
+        GRPOTrainer, \
+        SFTConfig, \
+        SFTTrainer, \
+        SDFTConfig, \
+        SDFTTrainer, \
+        torch, \
+        train_on_responses_only
     global rescale_adapter_scale
 
     # Unsloth must be imported first to patch transformers, accelerate, etc.

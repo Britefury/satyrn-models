@@ -184,9 +184,11 @@ class SdftStageConfig(BaseModel):
     num_loss_tokens_to_skip: int = 0
 
     # Teacher parameters
-    # Semantic teacher choice for SDFT. base uses the initial student, live uses the current student, and ema uses an exponentially averaged teacher.
+    # Semantic teacher choice for SDFT. base uses the initial student, live uses the current student,
+    # and ema uses an exponentially averaged teacher.
     teacher_model_kind: Literal["base", "live", "ema"] = "base"
-    # EMA update rate used when teacher_model_kind="ema". A value of 1.0 reduces the update to a hard overwrite, periodically resyncing the teacher to the current student weights.
+    # EMA update rate used when teacher_model_kind="ema". A value of 1.0 reduces the update to a hard
+    # overwrite, periodically resyncing the teacher to the current student weights.
     teacher_update_rate: float = 0.05
     # Number of optimizer steps between teacher updates.
     teacher_sync_steps: int = 1
@@ -218,7 +220,8 @@ class SdftStageConfig(BaseModel):
     teacher_prompt_template: str = "{prompt}\n\n{privileged_context}"
 
     # Model parameters
-    # Keyword arguments for transformers.AutoModelForCausalLM.from_pretrained, used when the model argument of the SDFTTrainer is provided as a string.
+    # Keyword arguments for transformers.AutoModelForCausalLM.from_pretrained, used when the model
+    # argument of the SDFTTrainer is provided as a string.
     model_init_kwargs: dict[str, Any] | None = None
     # Whether to allow loading models and tokenizers that ship custom Python code from the Hub.
     trust_remote_code: bool = False
