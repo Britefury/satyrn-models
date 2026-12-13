@@ -594,6 +594,7 @@ def main(cfg: DictConfig) -> None:
                             every=config.sdft.log_generations_every,
                             max_samples=config.sdft.max_generations_logged,
                             keys=config.sdft.log_generation_keys,
+                            format=config.sdft.log_generations_format,
                         )
                         if config.sdft.log_generation_keys:
                             # Capture the source rows of each generation batch so the logger can copy the keys.

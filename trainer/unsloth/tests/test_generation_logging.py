@@ -145,6 +145,50 @@ def test_empty_keys_log_only_prompt_and_completion(logged: list[tuple[str, str]]
     assert payload["samples"] == [{"prompt": "1", "completion": "3"}]
 
 
+def test_table_format_logs_an_mlflow_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    """log_generations_format=table renders the batch as an interactive table at the same per-step artifact."""
+    tables: list[tuple[str, object]] = []
+    monkeypatch.setattr(generation_logging.mlflow, "log_table", lambda data, artifact: tables.append((artifact, data)))
+    monkeypatch.setattr(
+        generation_logging.mlflow,
+        "log_text",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("json path must not run")),
+    )
+    callback = make_generation_logging_callback(format="table", keys=["idea"])
+    trainer = FakeSdftTrainer(completion_ids_list=[[3, 4]])
+    callback.attach_to_trainer(trainer)
+    trainer.sample_rollouts([{"prompt": [], "idea": "idea-a"}])
+
+    fire(callback, prompt_ids=[[1]], completion_ids=[[9, 0]], step=8)
+
+    assert len(tables) == 1
+    artifact, data = tables[0]
+    assert artifact == "generations/train_step_000008.json"
+    assert data.to_dict(orient="list") == {
+        "prompt": ["1"],
+        "completion": ["3,4"],
+        "idea": ["idea-a"],
+    }
+
+
+def test_dataset_format_logs_a_dataset_input_with_the_step_tagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """log_generations_format=dataset lands in the UI's Datasets viewer, one version per batch."""
+    inputs: list[tuple[object, str | None, dict | None]] = []
+    monkeypatch.setattr(
+        generation_logging.mlflow, "log_input", lambda dataset, context, tags: inputs.append((dataset, context, tags))
+    )
+    callback = make_generation_logging_callback(format="dataset")
+
+    fire(callback, prompt_ids=[[1], [2]], completion_ids=[[3], [4]], step=16)
+
+    assert len(inputs) == 1
+    dataset, context, tags = inputs[0]
+    assert context == "training"
+    assert tags == {"step": "16", "mode": "train"}
+    assert dataset.name == "sdft_generations"
+    assert dataset.df.to_dict(orient="list") == {"prompt": ["1", "2"], "completion": ["3", "4"]}
+
+
 def test_skips_non_main_processes(logged: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch) -> None:
     callback = make_generation_logging_callback()
     state = SimpleNamespace(is_world_process_zero=False, global_step=0)

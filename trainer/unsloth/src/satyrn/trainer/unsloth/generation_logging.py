@@ -8,9 +8,10 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import mlflow
+import pandas as pd
 
 if TYPE_CHECKING:
     from transformers import TrainerCallback
@@ -24,20 +25,27 @@ def _row_to_ids(row: Any) -> list[int]:
 
 
 def make_generation_logging_callback(
-    every: int = 1, max_samples: int | None = 8, keys: list[str] | None = None
+    every: int = 1,
+    max_samples: int | None = 8,
+    keys: list[str] | None = None,
+    format: Literal["json", "table", "dataset"] = "json",
 ) -> TrainerCallback:
     """Build a callback that logs the student's SDFT rollouts to the active MLflow run.
 
     SDFTTrainer dispatches `on_self_distillation_batch_prepared` with the padded prompt and completion token
     tensors right after every fresh rollout, on both the transformers and vLLM generation paths. Each logged
-    batch becomes one JSON artifact, `generations/<mode>_step_<global_step>.json`, on the active run — the
-    nested sdft run when the callback fires inside its `mlflow.start_run` block. Eval batches append a batch
-    counter to the name, because the global step does not advance during an eval.
+    batch goes to the active run — the nested sdft run when the callback fires inside its `mlflow.start_run`
+    block — under `generations/<mode>_step_<global_step>.json` (eval batches append a batch counter to the
+    name, because the global step does not advance during an eval).
 
     Every sample is a dict of `{"prompt", "completion", ...}`; `keys` selects source-dataset columns to copy
     into each sample (empty logs only prompt and completion). To reach the callback, the keys must stay in the
     dataset, which `attach_to_trainer` arranges by capturing the rows of each generation batch. `every` logs
-    only every Nth generation batch; `max_samples` caps the samples per artifact, None logs the whole batch.
+    only every Nth generation batch; `max_samples` caps the samples per logged batch, None logs the whole
+    batch. `format` picks the MLflow rendering: "json" writes the raw JSON artifact, "table" logs the batch as
+    an MLflow table (interactive table in the run UI, same per-step artifact names), "dataset" logs it as an
+    MLflow dataset input named "sdft_generations" (Datasets viewer in the UI, one version per batch, step in
+    the input tags).
     """
     from transformers import TrainerCallback
 
@@ -46,6 +54,7 @@ def make_generation_logging_callback(
             self._every = every
             self._max_samples = max_samples
             self._keys = list(keys) if keys else []
+            self._format = format
             self._rows: list[dict[str, Any]] | None = None
             self._completion_ids_list: list[list[int]] | None = None
             self._eval_batches = 0
@@ -111,10 +120,26 @@ def make_generation_logging_callback(
             else:
                 artifact = f"generations/train_step_{step:06d}.json"
             logged = samples if self._max_samples is None else samples[: self._max_samples]
-            # default=str keeps a non-serializable source value from crashing training.
-            mlflow.log_text(json.dumps({"step": step, "samples": logged}, indent=2, default=str), artifact)
+            if self._format == "table":
+                # Column-oriented table; rendered as an interactive table in the run UI. Per-step artifact
+                # names keep log_table from appending batches into one file.
+                mlflow.log_table(pd.DataFrame(logged), artifact)
+            elif self._format == "dataset":
+                # One dataset version per logged batch, step in the input tags, so the UI's Datasets viewer
+                # lets you pick a step.
+                from mlflow.data import from_pandas
+
+                dataset = from_pandas(pd.DataFrame(logged), name="sdft_generations", source="sdft-training")
+                mlflow.log_input(dataset, context="training", tags={"step": str(step), "mode": mode})
+            else:
+                # default=str keeps a non-serializable source value from crashing training.
+                mlflow.log_text(json.dumps({"step": step, "samples": logged}, indent=2, default=str), artifact)
             logger.info(
-                "Logged %d of %d generated completions to MLflow artifact %s", len(logged), len(samples), artifact
+                "Logged %d of %d generated completions to MLflow (%s) at step %d",
+                len(logged),
+                len(samples),
+                self._format,
+                step,
             )
 
     return GenerationLoggingCallback()

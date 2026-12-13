@@ -208,3 +208,11 @@ def test_generation_keys_need_the_columns_to_survive_the_trainer() -> None:
     )
     # No keys to copy, so stripping extra columns is fine.
     assert build(log_generations=True, log_generation_keys=[], remove_unused_columns=True).log_generations is True
+
+
+def test_generation_format_defaults_to_json_and_rejects_unknown_values() -> None:
+    assert build().log_generations_format == "json"
+    assert build(log_generations_format="table").log_generations_format == "table"
+    assert build(log_generations_format="dataset").log_generations_format == "dataset"
+    with pytest.raises(ValidationError):
+        build(log_generations_format="html")
