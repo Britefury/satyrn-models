@@ -21,7 +21,7 @@ import click
 from tqdm import tqdm
 
 from satyrn.dataset.llm.models import Completion, VllmClient
-from satyrn.dataset.utils.generation import append_dataset_line, read_jsonl_file
+from satyrn.dataset.utils.dataset_io import read_jsonl_file, write_jsonl_file
 from satyrn.dataset.utils.sandbox import (
     Sandbox,
     docker_available,
@@ -337,7 +337,7 @@ def main(
         # Not as_completed: rows stay in input order, so the trainer's seeded split picks the same
         # train and eval rows as the undistilled baseline, and a restart can skip by count.
         for future in futures:
-            append_dataset_line(future.result(), output_path)
+            write_jsonl_file(output_path, [future.result()])
     finally:
         # A server failure stops the run here, rather than marking the remaining rows as rejected.
         executor.shutdown(wait=True, cancel_futures=True)
