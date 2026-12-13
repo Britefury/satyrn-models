@@ -77,6 +77,16 @@ sdft:
   gradient_accumulation_steps: 1
   num_train_epochs: 1
   learning_rate: 2e-4
+  # Log the student's generated completions to the nested sdft MLflow run as JSON artifacts, one per
+  # generation batch at generations/<mode>_step_<step>.json.
+  log_generations: false
+  # Log every Nth generation batch; rollouts regenerate every steps_per_generation * num_iterations steps.
+  log_generations_every: 1
+  # Cap on completions per logged artifact, to bound artifact size. null logs the whole generation batch.
+  max_generations_logged: 8
+  # Source-dataset keys copied into every logged generation sample (the source of the training example).
+  # An empty list logs only the prompt and completion. Requires remove_unused_columns=false (the default).
+  log_generation_keys: [idea, pep]
 
 rl:
   batch_size: 8

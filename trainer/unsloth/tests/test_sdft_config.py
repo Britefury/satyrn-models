@@ -177,3 +177,34 @@ def test_per_epoch_hooks_default_off() -> None:
     assert config.eval_each_epoch is False
     assert config.save_each_epoch is False
     assert build(eval_each_epoch=True, save_each_epoch=True).save_each_epoch is True
+
+
+def test_generation_logging_defaults_off() -> None:
+    config = build()
+
+    assert config.log_generations is False
+    assert config.log_generations_every == 1
+    assert config.max_generations_logged == 8
+    assert build(log_generations=True, log_generations_every=4, max_generations_logged=2).log_generations is True
+
+
+def test_generation_logging_intervals_must_be_positive() -> None:
+    assert "log_generations_every must be at least 1" in error_text(log_generations_every=0)
+    assert "max_generations_logged must be at least 1 when set" in error_text(max_generations_logged=0)
+
+
+def test_max_generations_logged_can_be_unlimited() -> None:
+    assert build(max_generations_logged=None).max_generations_logged is None
+
+
+def test_generation_keys_default_to_the_source_identifiers() -> None:
+    assert build().log_generation_keys == ["idea", "pep"]
+    assert build(log_generation_keys=[]).log_generation_keys == []
+
+
+def test_generation_keys_need_the_columns_to_survive_the_trainer() -> None:
+    assert "log_generation_keys needs remove_unused_columns=false" in error_text(
+        log_generations=True, remove_unused_columns=True
+    )
+    # No keys to copy, so stripping extra columns is fine.
+    assert build(log_generations=True, log_generation_keys=[], remove_unused_columns=True).log_generations is True

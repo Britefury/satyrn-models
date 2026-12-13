@@ -169,6 +169,21 @@ class SdftStageConfig(BaseModel):
     # Save the model to <hydra output dir>/checkpoints/sdft-epoch<N>. A LoRA model saves only its adapter.
     save_each_epoch: bool = False
 
+    # Generation logging to MLflow
+    # Log the student's generated completions as JSON artifacts on the nested sdft MLflow run: one artifact per
+    # generation batch at generations/<mode>_step_<step>.json (eval batches add a batch counter, since the global
+    # step does not advance during an eval).
+    log_generations: bool = False
+    # Log every Nth generation batch. Rollouts regenerate every steps_per_generation * num_iterations optimizer
+    # steps, so the default logs every rollout.
+    log_generations_every: int = 1
+    # Cap on completions per logged artifact, to bound artifact size. None logs the whole generation batch.
+    max_generations_logged: int | None = 8
+    # Source-dataset keys copied into every logged generation sample (e.g. "idea" and "pep" identify the source
+    # of the training example). An empty list logs only the prompt and completion. The keys must survive in the
+    # dataset columns the trainer sees, so this requires remove_unused_columns=false.
+    log_generation_keys: list[str] = ["idea", "pep"]
+
     # SDFT loss parameters
     # Divergence interpolation coefficient for SDFT top-k logit distillation.
     distillation_alpha: float = 0.5
@@ -326,6 +341,7 @@ class SdftStageConfig(BaseModel):
             "num_generations",
             "num_iterations",
             "teacher_sync_steps",
+            "log_generations_every",
         ):
             value = getattr(self, name)
             require(value >= 1, f"{name} must be at least 1, got {value}.")
@@ -336,6 +352,7 @@ class SdftStageConfig(BaseModel):
             "max_completion_length",
             "generation_batch_size",
             "steps_per_generation",
+            "max_generations_logged",
         ):
             value = getattr(self, name)
             require(value is None or value >= 1, f"{name} must be at least 1 when set, got {value}.")
@@ -344,6 +361,12 @@ class SdftStageConfig(BaseModel):
             "max_eval_samples needs eval_steps; with eval_steps unset nothing is held out for eval.",
         )
         require(self.num_loss_tokens_to_skip >= 0, "num_loss_tokens_to_skip must not be negative.")
+        require(
+            not (self.log_generations and self.log_generation_keys and self.remove_unused_columns),
+            "log_generation_keys needs remove_unused_columns=false: with remove_unused_columns=true the trainer strips "
+            "every dataset column outside its signature (prompt, privileged_context), so the keys would never reach "
+            "the generation logger.",
+        )
         # The distillation loss is per token with no group advantage, so a single completion per prompt is valid.
         require(
             self.num_generations_eval is None or self.num_generations_eval >= 1,

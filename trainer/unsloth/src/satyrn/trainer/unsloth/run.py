@@ -32,6 +32,7 @@ from satyrn.trainer.unsloth.dataset_packing import pack_documents
 from satyrn.trainer.unsloth.epoch_callback import make_epoch_end_callback
 from satyrn.trainer.unsloth.eval.inspect_runner import log_eval_metrics, run_eval_suite
 from satyrn.trainer.unsloth.eval.qa import run_eval_qa
+from satyrn.trainer.unsloth.generation_logging import make_generation_logging_callback
 from satyrn.trainer.unsloth.hub import upload_to_hub
 from satyrn.trainer.unsloth.log_capture import tee_output
 from satyrn.trainer.unsloth.rl.prompt import to_chat_prompt
@@ -170,6 +171,7 @@ def render_sdft_conversations_into_text_field(
     enable_thinking: bool,
     privileged_context_template: str,
     trace_as_model_thinking: bool = False,
+    keep_columns: list[str] | None = None,
 ) -> Dataset:
     """
     Reshape each row into `{"prompt": <messages>, "privileged_context": <text>}` for SDFTTrainer.
@@ -181,7 +183,12 @@ def render_sdft_conversations_into_text_field(
     separate reasoning field; it is rendered from a Jinja2 template compiled once here. A trace
     reaches the template as raw prose unless `trace_as_model_thinking` is set, in which case
     `render_model_thinking_block` pre-renders it in the model's native thinking syntax.
+
+    `keep_columns` passes source-dataset columns (e.g. "idea", "pep") through unchanged, so the
+    generation logger can attach them to the logged samples; with remove_unused_columns=false the
+    trainer's identity collator lets them reach sample_rollouts.
     """
+    keep_columns = [key for key in (keep_columns or []) if key in dataset.column_names]
     template = Environment(keep_trailing_newline=True).from_string(privileged_context_template)
 
     def render(row: dict[str, Any]) -> dict[str, Any]:
@@ -204,17 +211,20 @@ def render_sdft_conversations_into_text_field(
             if trace_as_model_thinking:
                 trace = render_model_thinking_block(tokenizer, trace)
 
-        return {
+        rendered = {
             "prompt": row["prompt"],
             "privileged_context": template.render(
                 trace=trace,
                 answer=row["completion"][0].get("content", ""),
             ),
         }
+        for key in keep_columns:
+            rendered[key] = row[key]
+        return rendered
 
-    # Keep only the columns SDFTTrainer declares in _signature_columns; a lingering completion
-    # column would take the trainer's prompt-completion path instead of the rollout path.
-    return dataset.map(render, remove_columns=dataset.column_names)
+    # Keep only the columns SDFTTrainer declares in _signature_columns (plus keep_columns); a lingering
+    # completion column would take the trainer's prompt-completion path instead of the rollout path.
+    return dataset.map(render, remove_columns=[c for c in dataset.column_names if c not in keep_columns])
 
 
 def build_trainer(
@@ -469,6 +479,7 @@ def main(cfg: DictConfig) -> None:
                         config.model.enable_thinking,
                         config.sdft.privileged_context_template,
                         config.sdft.trace_as_model_thinking,
+                        keep_columns=config.sdft.log_generation_keys if config.sdft.log_generations else None,
                     )
                     if config.sdft.eval_steps is None:
                         # Periodic eval is off, so nothing is held out.
@@ -577,6 +588,17 @@ def main(cfg: DictConfig) -> None:
                                 save_dir=output_dir / "checkpoints" if config.sdft.save_each_epoch else None,
                             )
                         )
+                    if config.sdft.log_generations:
+                        # Fires inside the nested sdft run below, so the artifacts land on that run.
+                        generation_logger = make_generation_logging_callback(
+                            every=config.sdft.log_generations_every,
+                            max_samples=config.sdft.max_generations_logged,
+                            keys=config.sdft.log_generation_keys,
+                        )
+                        if config.sdft.log_generation_keys:
+                            # Capture the source rows of each generation batch so the logger can copy the keys.
+                            generation_logger.attach_to_trainer(sdft_train)
+                        sdft_train.add_callback(generation_logger)
 
                     with mlflow.start_run(run_name="sdft", nested=True):
                         log_dataset_params(config.datasets.sdft, sdft_train)

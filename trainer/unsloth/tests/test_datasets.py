@@ -173,3 +173,20 @@ def test_sdft_render_ignores_the_trace_when_thinking_is_off() -> None:
 
     assert tokenizer.thinking_calls == []
     assert dataset["privileged_context"][0] == "answer=Answer"
+
+
+def test_sdft_render_keep_columns_passes_source_keys_through() -> None:
+    """keep_columns survives the render for the generation logger; every other source column is dropped."""
+    row = {**sdft_row(), "idea": "idea-a", "pep": "PEP 750", "filename": "dropped.json"}
+
+    dataset = render_sdft_conversations_into_text_field(
+        Dataset.from_list([row]),
+        ThinkingRecognizerTokenizer(),
+        enable_thinking=False,
+        privileged_context_template=sdft_template(),
+        keep_columns=["idea", "pep", "missing"],
+    )
+
+    assert set(dataset.column_names) == {"prompt", "privileged_context", "idea", "pep"}
+    assert dataset["idea"][0] == "idea-a"
+    assert dataset["pep"][0] == "PEP 750"
