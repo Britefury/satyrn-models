@@ -5,7 +5,8 @@ defaults:
 
 run_name: py3.15-Qwen3.8-27B-distilled
 pre_model_eval: false
-resume_adapter: outputs/py3.15-Qwen3.8-27B/cpt/adapter
+load_checkpoint: outputs/py3.15-Qwen3.8-27B/cpt/adapter
+apply_adapter: true
 
 datasets:
   cpt: null

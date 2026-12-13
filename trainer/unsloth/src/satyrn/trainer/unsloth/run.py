@@ -250,8 +250,11 @@ def main(cfg: DictConfig) -> None:
         check_cpt_checkpoint_is_free(config)
 
         logger.info("Downloading model %s", config.model.name)
+        if config.apply_adapter:
+            check_adapter_matches_config(config.load_checkpoint, config)
+        # An adapter directory names the base model inside it and applies the adapter
         model, processor = FastVisionModel.from_pretrained(
-            model_name=config.model.name,
+            model_name=config.load_checkpoint if config.apply_adapter else config.model.name,
             max_seq_length=config.max_seq_length,
             dtype=None,
             load_in_4bit=config.load_in_4bit,
@@ -261,28 +264,31 @@ def main(cfg: DictConfig) -> None:
         # Multimodal models return a Processor; text-only training uses its tokenizer.
         tokenizer = getattr(processor, "tokenizer", processor)
 
-        model = FastModel.get_peft_model(
-            model,
-            r=config.model.peft.r,
-            lora_alpha=config.model.peft.lora_alpha,
-            lora_dropout=config.model.peft.lora_dropout,
-            target_modules=config.model.peft.target_modules,
-            finetune_attention_modules=config.model.peft.finetune_attention_modules,
-            finetune_mlp_modules=config.model.peft.finetune_mlp_modules,
-            finetune_language_layers=config.model.peft.finetune_language_layers,
-            finetune_vision_layers=config.model.peft.finetune_vision_layers,
-            finetune_audio_layers=config.model.peft.finetune_audio_layers,
-            bias="none",
-            use_gradient_checkpointing="unsloth",
-            random_state=config.rng_seed,
-        )
-        # resume_adapter and load_checkpoint are the same operation: copy the saved adapter's weights
-        # into the fresh adapter, so the config stays the source of truth for the adapter's shape
-        if config.resume_adapter:
-            check_adapter_matches_config(config.resume_adapter, config)
-        weights_dir = config.resume_adapter or config.load_checkpoint
-        if weights_dir:
-            load_adapter_weights(model, weights_dir)
+        if config.apply_adapter:
+            # The adapter is already applied by from_pretrained; get_peft_model would raise on it
+            model = FastModel.for_training(
+                model,
+                use_gradient_checkpointing="unsloth",
+                random_state=config.rng_seed,
+            )
+        else:
+            model = FastModel.get_peft_model(
+                model,
+                r=config.model.peft.r,
+                lora_alpha=config.model.peft.lora_alpha,
+                lora_dropout=config.model.peft.lora_dropout,
+                target_modules=config.model.peft.target_modules,
+                finetune_attention_modules=config.model.peft.finetune_attention_modules,
+                finetune_mlp_modules=config.model.peft.finetune_mlp_modules,
+                finetune_language_layers=config.model.peft.finetune_language_layers,
+                finetune_vision_layers=config.model.peft.finetune_vision_layers,
+                finetune_audio_layers=config.model.peft.finetune_audio_layers,
+                bias="none",
+                use_gradient_checkpointing="unsloth",
+                random_state=config.rng_seed,
+            )
+            if config.load_checkpoint:
+                load_adapter_weights(model, config.load_checkpoint)
         # logger.info("PEFT model %s", model)
         trainable_params, all_params = model.get_nb_trainable_parameters()
         trainable_percentage = 100 * trainable_params / all_params
@@ -301,7 +307,8 @@ def main(cfg: DictConfig) -> None:
                         "torch_version": torch.__version__,
                         "cuda_version": torch.version.cuda,
                         "base_model": config.model.name,
-                        "resume_adapter": config.resume_adapter,
+                        "load_checkpoint": config.load_checkpoint,
+                        "apply_adapter": config.apply_adapter,
                         "lora_rank": config.model.peft.r,
                         "lora_alpha": config.model.peft.lora_alpha,
                         "lora_dropout": config.model.peft.lora_dropout,

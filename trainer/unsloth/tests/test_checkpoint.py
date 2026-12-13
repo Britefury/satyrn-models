@@ -46,20 +46,21 @@ def test_save_cpt_checkpoint_rejected_with_other_datasets(overrides: list[str], 
         load_config(BASE_EXPERIMENT, ["save_cpt_checkpoint=true", *overrides])
 
 
-def test_resume_adapter_accepted_without_cpt_and_need_not_exist() -> None:
-    config = load_config(BASE_EXPERIMENT, ["resume_adapter=does/not/exist", "datasets.cpt=null"])
+def test_apply_adapter_accepted_without_cpt_and_path_need_not_exist() -> None:
+    config = load_config(BASE_EXPERIMENT, ["apply_adapter=true", "load_checkpoint=does/not/exist", "datasets.cpt=null"])
 
-    assert config.resume_adapter == "does/not/exist"
-
-
-def test_resume_adapter_rejected_with_cpt() -> None:
-    with pytest.raises(ValidationError, match=r"resume_adapter requires datasets.cpt to be null"):
-        load_config(BASE_EXPERIMENT, ["resume_adapter=does/not/exist"])
+    assert config.apply_adapter
+    assert config.load_checkpoint == "does/not/exist"
 
 
-def test_resume_adapter_and_load_checkpoint_are_mutually_exclusive() -> None:
-    with pytest.raises(ValidationError, match="mutually exclusive"):
-        load_config(BASE_EXPERIMENT, ["resume_adapter=a/b", "load_checkpoint=c/d", "datasets.cpt=null"])
+def test_apply_adapter_rejected_without_load_checkpoint() -> None:
+    with pytest.raises(ValidationError, match="apply_adapter requires load_checkpoint"):
+        load_config(BASE_EXPERIMENT, ["apply_adapter=true", "datasets.cpt=null"])
+
+
+def test_apply_adapter_rejected_with_cpt() -> None:
+    with pytest.raises(ValidationError, match=r"apply_adapter requires datasets.cpt to be null"):
+        load_config(BASE_EXPERIMENT, ["apply_adapter=true", "load_checkpoint=does/not/exist"])
 
 
 @pytest.mark.parametrize(
@@ -76,7 +77,8 @@ def test_distilled_experiment_resumes_from_its_base_experiment(experiment_name: 
 
     assert base.run_name == seed_run_name
     assert distilled.run_name != base.run_name
-    assert distilled.resume_adapter == f"outputs/{seed_run_name}/cpt/adapter"
+    assert distilled.apply_adapter
+    assert distilled.load_checkpoint == f"outputs/{seed_run_name}/cpt/adapter"
     assert not distilled.pre_model_eval
     assert distilled.datasets.cpt is None
     # max_seq_length comes from the inherited cpt block, so the model is loaded the same way

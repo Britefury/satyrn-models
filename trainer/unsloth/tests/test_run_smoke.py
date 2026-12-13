@@ -48,7 +48,8 @@ def test_experiment_config_validates(experiment_name: str) -> None:
     assert isinstance(config, ExperimentConfig)
     assert config.run_name
     assert config.model.name
-    assert config.load_checkpoint is None
+    # a checkpoint path is only set when the experiment applies the saved adapter (e.g. -distilled)
+    assert config.load_checkpoint is None or config.apply_adapter
 
 
 def test_load_checkpoint_override_reaches_experiment_config() -> None:

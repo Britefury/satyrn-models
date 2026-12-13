@@ -50,10 +50,10 @@ class ExperimentConfig(BaseModel):
     push_to_hub: bool
     push_to_hub_path: str | None
     load_checkpoint: str | None
+    apply_adapter: bool
 
     save_cpt_checkpoint: bool
     checkpoint_dir: str
-    resume_adapter: str | None
 
     @model_validator(mode="after")
     def check_checkpoint_flags(self) -> ExperimentConfig:
@@ -63,12 +63,12 @@ class ExperimentConfig(BaseModel):
             # merged_16bit may not leave the live PEFT model intact, so no stage may train after it.
             if self.datasets.sft is not None or self.datasets.rl is not None:
                 raise ValueError("save_cpt_checkpoint requires datasets.sft and datasets.rl to be null")
-        # The paths are not checked here: checkpoints don't exist in CI, and load_adapter_weights
-        # reports a missing one.
-        if self.resume_adapter is not None and self.datasets.cpt is not None:
-            raise ValueError("resume_adapter requires datasets.cpt to be null")
-        if self.resume_adapter is not None and self.load_checkpoint is not None:
-            raise ValueError("resume_adapter and load_checkpoint are mutually exclusive; both load adapter weights")
+        # The path is not checked here: checkpoints don't exist in CI, and loading reports a missing one.
+        if self.apply_adapter:
+            if self.load_checkpoint is None:
+                raise ValueError("apply_adapter requires load_checkpoint")
+            if self.datasets.cpt is not None:
+                raise ValueError("apply_adapter requires datasets.cpt to be null")
         return self
 
 

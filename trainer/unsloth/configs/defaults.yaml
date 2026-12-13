@@ -10,10 +10,10 @@ eval_stages: [pre, cpt, sft, rl] # stages after which the full eval suite runs; 
 pre_model_eval: true # false skips the pre eval even when pre is in eval_stages
 push_to_hub: false # upload the trained model to Hugging Face
 push_to_hub_path: null # repo id; defaults to $HF_USERNAME/<base model name>
-load_checkpoint: null # path to a saved LoRA checkpoint directory to initialize weights from
+load_checkpoint: null # path to a saved LoRA adapter directory to load
+apply_adapter: false # true: apply the saved adapter itself (resume); false: copy its weights into the fresh adapter built from this config
 save_cpt_checkpoint: false # save the adapter and merged model after CPT
 checkpoint_dir: outputs/${run_name}
-resume_adapter: null # path to a saved adapter; its weights are loaded into the fresh adapter (like load_checkpoint), but its r/lora_alpha must match the config
 
 model:
 

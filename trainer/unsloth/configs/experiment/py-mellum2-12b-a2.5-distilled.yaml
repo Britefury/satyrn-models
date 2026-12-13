@@ -5,7 +5,8 @@ defaults:
 
 run_name: py-mellum2-12b-a2.5-distilled
 pre_model_eval: false
-resume_adapter: outputs/py-mellum2-12b-a2.5/cpt/adapter
+load_checkpoint: outputs/py-mellum2-12b-a2.5/cpt/adapter
+apply_adapter: true
 
 datasets:
   cpt: null

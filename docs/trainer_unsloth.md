@@ -83,11 +83,11 @@ on the rewritten data. Each step is a separate process, so the GPU is free for t
    satyrn-unsloth --config-name experiment/py3.15-qwen3.8-27b-distilled
    ```
 
-The `-distilled` experiments set `resume_adapter`, which loads the saved adapter's weights into the
-fresh LoRA adapter via the same mechanism as `load_checkpoint`, so the experiment config remains the
-source of truth for the adapter's shape; this matches an in-process CPT → SFT run. `r` and
-`lora_alpha` of the saved adapter must match the config. The stages that follow, including RL where
-the base experiment has it, run as usual.
+The `-distilled` experiments set `load_checkpoint` to the seed run's `cpt/adapter` together with
+`apply_adapter=true`, which applies the saved adapter itself (resuming it) rather than just copying
+its weights into a fresh adapter; this matches an in-process CPT → SFT run. `r` and `lora_alpha` of
+the saved adapter must match the config. The stages that follow, including RL where the base
+experiment has it, run as usual.
 
 Compare each distilled run with its vanilla run in MLflow, within a model and with the same CPT
 settings. `humaneval` is the proxy for general ability, which should improve or hold; `python_eval`
