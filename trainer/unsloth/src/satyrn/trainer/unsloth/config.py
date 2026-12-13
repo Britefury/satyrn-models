@@ -185,9 +185,8 @@ class SdftStageConfig(BaseModel):
     log_generation_keys: list[str] = ["idea", "pep"]
     # How the logged generations are rendered in the MLflow UI. "json" writes a raw JSON artifact per generation
     # batch; "table" logs the batch as an MLflow table (rendered as an interactive table in the run UI, same
-    # per-step artifact names); "dataset" logs the batch as an MLflow dataset input named "sdft_generations"
-    # (shown in the UI's Datasets viewer, one version per logged batch, step in the input tags).
-    log_generations_format: Literal["json", "table", "dataset"] = "json"
+    # per-step artifact names).
+    log_generations_format: Literal["json", "table"] = "json"
 
     # SDFT loss parameters
     # Divergence interpolation coefficient for SDFT top-k logit distillation.

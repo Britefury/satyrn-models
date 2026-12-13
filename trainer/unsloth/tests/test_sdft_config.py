@@ -213,6 +213,6 @@ def test_generation_keys_need_the_columns_to_survive_the_trainer() -> None:
 def test_generation_format_defaults_to_json_and_rejects_unknown_values() -> None:
     assert build().log_generations_format == "json"
     assert build(log_generations_format="table").log_generations_format == "table"
-    assert build(log_generations_format="dataset").log_generations_format == "dataset"
-    with pytest.raises(ValidationError):
-        build(log_generations_format="html")
+    for unsupported in ("dataset", "html"):
+        with pytest.raises(ValidationError):
+            build(log_generations_format=unsupported)

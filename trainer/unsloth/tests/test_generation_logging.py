@@ -171,24 +171,6 @@ def test_table_format_logs_an_mlflow_table(monkeypatch: pytest.MonkeyPatch) -> N
     }
 
 
-def test_dataset_format_logs_a_dataset_input_with_the_step_tagged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """log_generations_format=dataset lands in the UI's Datasets viewer, one version per batch."""
-    inputs: list[tuple[object, str | None, dict | None]] = []
-    monkeypatch.setattr(
-        generation_logging.mlflow, "log_input", lambda dataset, context, tags: inputs.append((dataset, context, tags))
-    )
-    callback = make_generation_logging_callback(format="dataset")
-
-    fire(callback, prompt_ids=[[1], [2]], completion_ids=[[3], [4]], step=16)
-
-    assert len(inputs) == 1
-    dataset, context, tags = inputs[0]
-    assert context == "training"
-    assert tags == {"step": "16", "mode": "train"}
-    assert dataset.name == "sdft_generations"
-    assert dataset.df.to_dict(orient="list") == {"prompt": ["1", "2"], "completion": ["3", "4"]}
-
-
 def test_skips_non_main_processes(logged: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch) -> None:
     callback = make_generation_logging_callback()
     state = SimpleNamespace(is_world_process_zero=False, global_step=0)

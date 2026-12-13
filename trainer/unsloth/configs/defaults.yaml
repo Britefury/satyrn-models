@@ -87,8 +87,7 @@ sdft:
   # Source-dataset keys copied into every logged generation sample (the source of the training example).
   # An empty list logs only the prompt and completion. Requires remove_unused_columns=false (the default).
   log_generation_keys: [idea, pep]
-  # How logged generations render in the MLflow UI: json (raw artifact), table (interactive table per step),
-  # dataset (Datasets-viewer entry per logged batch, step in the input tags).
+  # How logged generations render in the MLflow UI: json (raw artifact) or table (interactive table per step).
   log_generations_format: json
 
 rl:

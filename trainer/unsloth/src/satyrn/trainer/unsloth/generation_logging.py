@@ -28,7 +28,7 @@ def make_generation_logging_callback(
     every: int = 1,
     max_samples: int | None = 8,
     keys: list[str] | None = None,
-    format: Literal["json", "table", "dataset"] = "json",
+    format: Literal["json", "table"] = "json",
 ) -> TrainerCallback:
     """Build a callback that logs the student's SDFT rollouts to the active MLflow run.
 
@@ -43,9 +43,7 @@ def make_generation_logging_callback(
     dataset, which `attach_to_trainer` arranges by capturing the rows of each generation batch. `every` logs
     only every Nth generation batch; `max_samples` caps the samples per logged batch, None logs the whole
     batch. `format` picks the MLflow rendering: "json" writes the raw JSON artifact, "table" logs the batch as
-    an MLflow table (interactive table in the run UI, same per-step artifact names), "dataset" logs it as an
-    MLflow dataset input named "sdft_generations" (Datasets viewer in the UI, one version per batch, step in
-    the input tags).
+    an MLflow table (interactive table in the run UI, same per-step artifact names).
     """
     from transformers import TrainerCallback
 
@@ -124,13 +122,6 @@ def make_generation_logging_callback(
                 # Column-oriented table; rendered as an interactive table in the run UI. Per-step artifact
                 # names keep log_table from appending batches into one file.
                 mlflow.log_table(pd.DataFrame(logged), artifact)
-            elif self._format == "dataset":
-                # One dataset version per logged batch, step in the input tags, so the UI's Datasets viewer
-                # lets you pick a step.
-                from mlflow.data import from_pandas
-
-                dataset = from_pandas(pd.DataFrame(logged), name="sdft_generations", source="sdft-training")
-                mlflow.log_input(dataset, context="training", tags={"step": str(step), "mode": mode})
             else:
                 # default=str keeps a non-serializable source value from crashing training.
                 mlflow.log_text(json.dumps({"step": step, "samples": logged}, indent=2, default=str), artifact)
