@@ -1,5 +1,6 @@
 """Tests for saving the CPT checkpoint and resuming from it, without loading a model."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -54,6 +55,11 @@ def test_resume_adapter_accepted_without_cpt_and_need_not_exist() -> None:
 def test_resume_adapter_rejected_with_cpt() -> None:
     with pytest.raises(ValidationError, match=r"resume_adapter requires datasets.cpt to be null"):
         load_config(BASE_EXPERIMENT, ["resume_adapter=does/not/exist"])
+
+
+def test_resume_adapter_and_load_checkpoint_are_mutually_exclusive() -> None:
+    with pytest.raises(ValidationError, match="mutually exclusive"):
+        load_config(BASE_EXPERIMENT, ["resume_adapter=a/b", "load_checkpoint=c/d", "datasets.cpt=null"])
 
 
 @pytest.mark.parametrize(
@@ -128,21 +134,26 @@ def test_existing_cpt_checkpoint_ignored_when_not_saving(tmp_path: Path) -> None
     check_cpt_checkpoint_is_free(SimpleNamespace(checkpoint_dir=str(tmp_path), save_cpt_checkpoint=False))
 
 
-def adapter_model(r: int, lora_alpha: int) -> SimpleNamespace:
-    return SimpleNamespace(peft_config={"default": SimpleNamespace(r=r, lora_alpha=lora_alpha)})
+def write_adapter(adapter_dir: Path, r: int, lora_alpha: int) -> str:
+    """Write a minimal adapter_config.json and return the adapter directory as a string."""
+    adapter_dir.mkdir(parents=True)
+    config = {"peft_type": "LORA", "r": r, "lora_alpha": lora_alpha}
+    (adapter_dir / "adapter_config.json").write_text(json.dumps(config))
+    return str(adapter_dir)
 
 
-def test_adapter_matching_config_passes() -> None:
+def test_adapter_matching_config_passes(tmp_path: Path) -> None:
     config = load_config(DISTILLED_EXPERIMENT, [])
     peft = config.model.peft
 
-    check_adapter_matches_config(adapter_model(peft.r, peft.lora_alpha), config)
+    check_adapter_matches_config(write_adapter(tmp_path / "adapter", peft.r, peft.lora_alpha), config)
 
 
 @pytest.mark.parametrize(("r_delta", "alpha_delta"), [(1, 0), (0, 1)])
-def test_adapter_differing_from_config_raises(r_delta: int, alpha_delta: int) -> None:
+def test_adapter_differing_from_config_raises(tmp_path: Path, r_delta: int, alpha_delta: int) -> None:
     config = load_config(DISTILLED_EXPERIMENT, [])
     peft = config.model.peft
+    adapter_dir = write_adapter(tmp_path / "adapter", peft.r + r_delta, peft.lora_alpha + alpha_delta)
 
     with pytest.raises(ValueError, match="the config has"):
-        check_adapter_matches_config(adapter_model(peft.r + r_delta, peft.lora_alpha + alpha_delta), config)
+        check_adapter_matches_config(adapter_dir, config)

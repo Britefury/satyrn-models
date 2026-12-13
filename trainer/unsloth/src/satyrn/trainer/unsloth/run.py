@@ -220,13 +220,15 @@ def save_cpt_checkpoint(model: Module, processor: ProcessorMixin, config: Experi
     model.save_pretrained_merged(checkpoint / "merged", processor, save_method="merged_16bit")
 
 
-def check_adapter_matches_config(model: Module, config: ExperimentConfig) -> None:
-    """Raise if the resumed adapter differs from the config, whose values are logged to MLflow."""
-    adapter = model.peft_config["default"]
+def check_adapter_matches_config(adapter_dir: str, config: ExperimentConfig) -> None:
+    """Raise if the adapter saved in adapter_dir differs from the config, whose values are logged to MLflow."""
+    from peft import PeftConfig
+
+    adapter = PeftConfig.from_pretrained(adapter_dir)
     peft = config.model.peft
     if (adapter.r, adapter.lora_alpha) != (peft.r, peft.lora_alpha):
         raise ValueError(
-            f"Adapter {config.resume_adapter} has r={adapter.r}, lora_alpha={adapter.lora_alpha}; "
+            f"Adapter {adapter_dir} has r={adapter.r}, lora_alpha={adapter.lora_alpha}; "
             f"the config has r={peft.r}, lora_alpha={peft.lora_alpha}"
         )
 
@@ -248,9 +250,8 @@ def main(cfg: DictConfig) -> None:
         check_cpt_checkpoint_is_free(config)
 
         logger.info("Downloading model %s", config.model.name)
-        # Given an adapter directory, this loads the base model named inside it and applies the adapter
         model, processor = FastVisionModel.from_pretrained(
-            model_name=config.resume_adapter or config.model.name,
+            model_name=config.model.name,
             max_seq_length=config.max_seq_length,
             dtype=None,
             load_in_4bit=config.load_in_4bit,
@@ -260,32 +261,28 @@ def main(cfg: DictConfig) -> None:
         # Multimodal models return a Processor; text-only training uses its tokenizer.
         tokenizer = getattr(processor, "tokenizer", processor)
 
+        model = FastModel.get_peft_model(
+            model,
+            r=config.model.peft.r,
+            lora_alpha=config.model.peft.lora_alpha,
+            lora_dropout=config.model.peft.lora_dropout,
+            target_modules=config.model.peft.target_modules,
+            finetune_attention_modules=config.model.peft.finetune_attention_modules,
+            finetune_mlp_modules=config.model.peft.finetune_mlp_modules,
+            finetune_language_layers=config.model.peft.finetune_language_layers,
+            finetune_vision_layers=config.model.peft.finetune_vision_layers,
+            finetune_audio_layers=config.model.peft.finetune_audio_layers,
+            bias="none",
+            use_gradient_checkpointing="unsloth",
+            random_state=config.rng_seed,
+        )
+        # resume_adapter and load_checkpoint are the same operation: copy the saved adapter's weights
+        # into the fresh adapter, so the config stays the source of truth for the adapter's shape
         if config.resume_adapter:
-            check_adapter_matches_config(model, config)
-            # get_peft_model raises on a model that already has an adapter
-            model = FastModel.for_training(
-                model,
-                use_gradient_checkpointing="unsloth",
-                random_state=config.rng_seed,
-            )
-        else:
-            model = FastModel.get_peft_model(
-                model,
-                r=config.model.peft.r,
-                lora_alpha=config.model.peft.lora_alpha,
-                lora_dropout=config.model.peft.lora_dropout,
-                target_modules=config.model.peft.target_modules,
-                finetune_attention_modules=config.model.peft.finetune_attention_modules,
-                finetune_mlp_modules=config.model.peft.finetune_mlp_modules,
-                finetune_language_layers=config.model.peft.finetune_language_layers,
-                finetune_vision_layers=config.model.peft.finetune_vision_layers,
-                finetune_audio_layers=config.model.peft.finetune_audio_layers,
-                bias="none",
-                use_gradient_checkpointing="unsloth",
-                random_state=config.rng_seed,
-            )
-        if config.load_checkpoint:
-            load_adapter_weights(model, config.load_checkpoint)
+            check_adapter_matches_config(config.resume_adapter, config)
+        weights_dir = config.resume_adapter or config.load_checkpoint
+        if weights_dir:
+            load_adapter_weights(model, weights_dir)
         # logger.info("PEFT model %s", model)
         trainable_params, all_params = model.get_nb_trainable_parameters()
         trainable_percentage = 100 * trainable_params / all_params

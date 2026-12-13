@@ -13,7 +13,7 @@ push_to_hub_path: null # repo id; defaults to $HF_USERNAME/<base model name>
 load_checkpoint: null # path to a saved LoRA checkpoint directory to initialize weights from
 save_cpt_checkpoint: false # save the adapter and merged model after CPT
 checkpoint_dir: outputs/${run_name}
-resume_adapter: null # path to a saved adapter; continues training it instead of adding a new one
+resume_adapter: null # path to a saved adapter; its weights are loaded into the fresh adapter (like load_checkpoint), but its r/lora_alpha must match the config
 
 model:
 
